@@ -1,0 +1,472 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Campus Budgeter -- Offline</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#fff; --muted:#6b7280; --accent:#2563eb;
+    --danger:#ef4444; --success:#16a34a; --glass:rgba(0,0,0,0.04);
+    font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:#111;padding:18px}
+  .wrap{max-width:980px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  h1{font-size:20px;margin:0}
+  p.lead{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 360px;gap:14px}
+  @media(max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px var(--glass)}
+  form .row{display:flex;gap:8px;margin-bottom:8px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type="number"], input[type="text"], input[type="date"], select, textarea{
+    width:100%;padding:8px;border:1px solid #e6e9ef;border-radius:8px;font-size:14px;background:#fff;
+  }
+  button{padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid #e6e9ef;color:#111}
+  .small{font-size:13px;padding:6px 8px}
+  .summary{display:flex;flex-direction:column;gap:8px}
+  .summary .line{display:flex;align-items:center;justify-content:space-between}
+  .big{font-size:20px;font-weight:700}
+  table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+  th,td{padding:8px;text-align:left;border-bottom:1px solid #eef2f6}
+  .cat-badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;background:#f1f5f9}
+  .muted{color:var(--muted)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  canvas{max-width:100%;display:block}
+  .rightcol{display:flex;flex-direction:column;gap:12px}
+  .danger{color:var(--danger);font-weight:700}
+  .success{color:var(--success);font-weight:700}
+  .flex{display:flex;gap:8px;align-items:center}
+  footer{margin-top:16px;font-size:13px;color:var(--muted)}
+  .small-muted{font-size:12px;color:var(--muted)}
+  .btn-danger{background:var(--danger);color:#fff}
+  .export{background:#0ea5e9;color:#fff}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Campus Budgeter</h1>
+        <p class="lead">Offline personal finance tool for students -- expenses saved locally.</p>
+      </div>
+      <div class="small-muted">Offline • LocalStorage</div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: main -->
+      <div>
+        <div class="card" id="budgetCard">
+          <label for="budgetInput">Monthly Budget (KES)</label>
+          <div class="row">
+            <input id="budgetInput" type="number" min="0" step="1" placeholder="Enter monthly budget" />
+            <button id="saveBudgetBtn" class="small">Save</button>
+            <button id="clearBudgetBtn" class="small ghost">Clear</button>
+          </div>
+          <div class="note">Budget applies to the current month. Leave empty to remove budget tracking.</div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <form id="expenseForm">
+            <label>Add Expense</label>
+            <div class="row">
+              <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount (KES)" required />
+              <select id="category">
+                <option value="Food">Food</option>
+                <option value="Transport">Transport</option>
+                <option value="School Supplies">School Supplies</option>
+                <option value="Rent">Rent</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div class="row">
+              <input id="date" type="date" />
+              <input id="note" type="text" placeholder="Optional note" />
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="submit">Add</button>
+              <button type="button" id="clearForm" class="ghost">Reset</button>
+              <div class="small-muted" style="margin-left:auto">Tip: Click a row's delete icon to remove an expense.</div>
+            </div>
+          </form>
+
+          <div style="margin-top:12px">
+            <label>Expenses (this month)</label>
+            <div id="tableWrap">
+              <table id="expensesTable" aria-live="polite">
+                <thead><tr><th>Amount</th><th>Category</th><th>Date</th><th>Note</th><th></th></tr></thead>
+                <tbody id="expensesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <label>Export / Manage</label>
+            <div class="controls">
+              <button id="exportCsv" class="small export">Export CSV</button>
+              <button id="clearAll" class="small btn-danger">Clear All Data</button>
+            </div>
+          </div>
+          <div class="note">Export a CSV of all stored expenses (all months). Clearing deletes everything from LocalStorage.</div>
+        </div>
+      </div>
+
+      <!-- RIGHT: summary + chart -->
+      <div class="rightcol">
+        <div class="card summary">
+          <div class="line"><div class="muted">Month</div><div id="currentMonth" class="big"></div></div>
+          <div class="line"><div class="muted">Budget</div><div id="budgetLabel" class="big muted">--</div></div>
+          <div class="line"><div class="muted">Spent (this month)</div><div id="spentLabel" class="big">KES 0</div></div>
+          <div class="line"><div class="muted">Remaining</div><div id="remainingLabel" class="big">KES 0</div></div>
+          <div class="line"><div class="muted">Top category</div><div id="topCat" class="muted">--</div></div>
+          <div class="line"><div class="muted">Count (this month)</div><div id="countLabel" class="muted">0</div></div>
+        </div>
+
+        <div class="card">
+          <label>Spending by Category (this month)</label>
+          <canvas id="pieCanvas" width="360" height="240" aria-label="Spending pie chart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      <div class="small-muted">Built for students. Data never leaves your browser.</div>
+    </footer>
+  </div>
+
+<script>
+/*
+  Campus Budgeter - Offline
+  Single-file app using LocalStorage.
+  Data model:
+  localStorage key: "campusBudgeter"
+  Value: JSON.stringify({
+    budget: number | null,      // budget for month (applies to current month)
+    expenses: [ { id, amount, category, dateISO, note } ]
+  })
+*/
+
+(function(){
+  const LS_KEY = 'campusBudgeter';
+  // DOM refs
+  const budgetInput = document.getElementById('budgetInput');
+  const saveBudgetBtn = document.getElementById('saveBudgetBtn');
+  const clearBudgetBtn = document.getElementById('clearBudgetBtn');
+  const expenseForm = document.getElementById('expenseForm');
+  const amountEl = document.getElementById('amount');
+  const categoryEl = document.getElementById('category');
+  const dateEl = document.getElementById('date');
+  const noteEl = document.getElementById('note');
+  const expensesBody = document.getElementById('expensesBody');
+  const spentLabel = document.getElementById('spentLabel');
+  const remainingLabel = document.getElementById('remainingLabel');
+  const budgetLabel = document.getElementById('budgetLabel');
+  const currentMonth = document.getElementById('currentMonth');
+  const topCat = document.getElementById('topCat');
+  const countLabel = document.getElementById('countLabel');
+  const pieCanvas = document.getElementById('pieCanvas');
+  const exportCsv = document.getElementById('exportCsv');
+  const clearAll = document.getElementById('clearAll');
+  const clearFormBtn = document.getElementById('clearForm');
+
+  // Utilities
+  const todayISO = (d=new Date()) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const dd = String(d.getDate()).padStart(2,'0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+  const monthKey = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+
+  // Load or init
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw) return { budget: null, expenses: [] };
+      return JSON.parse(raw);
+    }catch(e){
+      console.error('Failed to parse storage', e);
+      return { budget: null, expenses: [] };
+    }
+  }
+  function saveState(state){
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+  }
+
+  // Render current month label
+  function renderMonth(){
+    const d = new Date();
+    const opts = { year:'numeric', month:'long' };
+    currentMonth.textContent = d.toLocaleDateString(undefined, opts);
+  }
+
+  // Add expense
+  function addExpense(amount, category, dateISO, note){
+    const state = loadState();
+    const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
+    state.expenses.push({ id, amount: Number(amount), category, dateISO, note });
+    saveState(state);
+    renderAll();
+  }
+
+  // Delete expense by id
+  function deleteExpense(id){
+    const state = loadState();
+    state.expenses = state.expenses.filter(e => e.id !== id);
+    saveState(state);
+    renderAll();
+  }
+
+  // Export CSV of all expenses
+  function exportToCSV(){
+    const state = loadState();
+    const rows = [['id','amount','category','date','note']];
+    for(const e of state.expenses){
+      rows.push([e.id, e.amount.toFixed(2), e.category, e.dateISO, (e.note||'').replace(/\n/g,' ')]);
+    }
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `campus-budgeter-export-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // Get expenses for the given month (YYYY-MM)
+  function expensesForMonth(ym){
+    const state = loadState();
+    return state.expenses.filter(e => {
+      if(!e.dateISO) return false;
+      return e.dateISO.slice(0,7) === ym;
+    });
+  }
+
+  // Aggregate by category
+  function aggregateByCategory(list){
+    const agg = {};
+    for(const e of list){
+      const cat = e.category || 'Other';
+      agg[cat] = (agg[cat] || 0) + Number(e.amount || 0);
+    }
+    return agg;
+  }
+
+  // Render expenses table + summary + chart
+  function renderAll(){
+    renderMonth();
+    const state = loadState();
+    // Set budget label (applies to current month)
+    const b = (state.budget === null || state.budget === undefined) ? null : Number(state.budget);
+    budgetLabel.textContent = b === null ? '--' : `KES ${Number(b).toLocaleString()}`;
+    if(b !== null && b !== undefined){
+      budgetInput.value = b;
+    } else {
+      budgetInput.value = '';
+    }
+
+    // Date scope: this month
+    const ym = monthKey();
+    const list = expensesForMonth(ym);
+
+    // Populate table
+    expensesBody.innerHTML = '';
+    list.sort((a,b)=> new Date(b.dateISO) - new Date(a.dateISO));
+    for(const e of list){
+      const tr = document.createElement('tr');
+      const amtd = document.createElement('td');
+      amtd.textContent = `KES ${Number(e.amount).toFixed(2)}`;
+      const catd = document.createElement('td');
+      catd.innerHTML = `<span class="cat-badge">${escapeHtml(e.category)}</span>`;
+      const dated = document.createElement('td'); dated.textContent = e.dateISO;
+      const noted = document.createElement('td'); noted.textContent = e.note || '';
+      const action = document.createElement('td');
+      action.innerHTML = `<button title="Delete" data-id="${e.id}" class="ghost small">Delete</button>`;
+      action.querySelector('button').addEventListener('click', ()=> {
+        if(confirm('Delete this expense?')) deleteExpense(e.id);
+      });
+      tr.appendChild(amtd); tr.appendChild(catd); tr.appendChild(dated); tr.appendChild(noted); tr.appendChild(action);
+      expensesBody.appendChild(tr);
+    }
+
+    // Summary numbers
+    const totalSpent = list.reduce((s,x)=> s + Number(x.amount || 0), 0);
+    spentLabel.textContent = `KES ${totalSpent.toFixed(2)}`;
+    const remaining = (b === null || b === undefined) ? 0 : (b - totalSpent);
+    remainingLabel.textContent = b === null ? '--' : `KES ${remaining.toFixed(2)}`;
+    if(b !== null && remaining < 0){
+      remainingLabel.classList.add('danger');
+      remainingLabel.classList.remove('success');
+    } else {
+      remainingLabel.classList.remove('danger');
+      remainingLabel.classList.add('success');
+    }
+    countLabel.textContent = list.length.toString();
+
+    // Top category
+    const agg = aggregateByCategory(list);
+    const entries = Object.entries(agg);
+    if(entries.length === 0) topCat.textContent = '--';
+    else {
+      entries.sort((a,b)=> b[1]-a[1]);
+      topCat.textContent = `${entries[0][0]} (KES ${entries[0][1].toFixed(2)})`;
+    }
+
+    // Draw pie chart
+    drawPieChart(agg);
+  }
+
+  // Escape html simple
+  function escapeHtml(s){
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // Simple canvas pie chart (no libraries)
+  function drawPieChart(agg){
+    const canvas = pieCanvas;
+    const ctx = canvas.getContext('2d');
+    // Clear
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const entries = Object.entries(agg).filter(([k,v])=> v>0);
+    if(entries.length === 0){
+      // draw empty message
+      ctx.fillStyle = '#374151';
+      ctx.font = '14px system-ui, Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('No expenses this month', canvas.width/2, canvas.height/2);
+      return;
+    }
+    const total = entries.reduce((s,e)=> s + e[1], 0);
+    // Colors generator (consistent)
+    function colorFor(i){
+      const palette = [
+        '#2563eb','#ef4444','#f59e0b','#10b981','#7c3aed','#ec4899','#06b6d4','#f97316'
+      ];
+      return palette[i % palette.length];
+    }
+
+    const cx = canvas.width/2;
+    const cy = canvas.height/2;
+    const radius = Math.min(canvas.width, canvas.height) * 0.35;
+    let start = -Math.PI/2;
+    // draw slices
+    entries.forEach(([k,v], i) => {
+      const angle = (v / total) * (Math.PI * 2);
+      const end = start + angle;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = colorFor(i);
+      ctx.fill();
+      start = end;
+    });
+
+    // draw legend on right
+    const legendX = cx + radius + 10;
+    let ly = cy - radius;
+    ctx.font = '12px system-ui, Arial';
+    ctx.textAlign = 'left';
+    entries.forEach(([k,v], i) => {
+      ctx.fillStyle = colorFor(i);
+      ctx.fillRect(legendX, ly, 12, 12);
+      ctx.fillStyle = '#111827';
+      ctx.fillText(`${k} -- KES ${v.toFixed(2)}`, legendX + 18, ly + 10);
+      ly += 18;
+    });
+
+    // center label total
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.45, 0, Math.PI*2);
+    ctx.fillStyle = '#111827';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px system-ui, Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(`KES ${total.toFixed(2)}`, cx, cy + 6);
+  }
+
+  // ----- Event wiring -----
+  // On load
+  function initDefaults(){
+    renderAll();
+    // default date for date input = today
+    dateEl.value = todayISO();
+  }
+
+  saveBudgetBtn.addEventListener('click', ()=>{
+    const v = budgetInput.value.trim();
+    const state = loadState();
+    if(v === ''){
+      state.budget = null;
+    } else {
+      const n = Number(v);
+      if(Number.isNaN(n) || n < 0){ alert('Enter valid budget'); return; }
+      state.budget = Math.round(n*100)/100;
+    }
+    saveState(state);
+    renderAll();
+  });
+
+  clearBudgetBtn.addEventListener('click', ()=>{
+    if(!confirm('Clear saved budget for all months?')) return;
+    const state = loadState();
+    state.budget = null;
+    saveState(state);
+    renderAll();
+  });
+
+  expenseForm.addEventListener('submit', (ev)=>{
+    ev.preventDefault();
+    const amt = amountEl.value.trim();
+    const cat = categoryEl.value;
+    const d = dateEl.value || todayISO();
+    const note = noteEl.value.trim();
+    if(amt === '' || Number(amt) <= 0){ alert('Enter a valid amount'); return; }
+    addExpense(Number(amt), cat, d, note);
+    expenseForm.reset();
+    dateEl.value = todayISO();
+  });
+
+  clearFormBtn.addEventListener('click', ()=>{
+    expenseForm.reset();
+    dateEl.value = todayISO();
+  });
+
+  exportCsv.addEventListener('click', (e)=>{
+    e.preventDefault();
+    exportToCSV();
+  });
+
+  clearAll.addEventListener('click', ()=>{
+    if(!confirm('This will delete ALL stored data (budget + expenses). Continue?')) return;
+    localStorage.removeItem(LS_KEY);
+    renderAll();
+    alert('All data cleared.');
+  });
+
+  // Initial paint
+  initDefaults();
+
+  // expose for console debugging (optional)
+  window.CampusBudgeter = {
+    loadState, saveState, addExpense, deleteExpense, exportToCSV
+  };
+
+})();
+</script>
+</body>
+</html>
